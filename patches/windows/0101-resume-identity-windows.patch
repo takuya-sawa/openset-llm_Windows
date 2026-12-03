@@ -1,0 +1,39 @@
+diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
+index 54baf97..08355ed 100644
+--- a/tools/server/server-context.cpp
++++ b/tools/server/server-context.cpp
+@@ -141,6 +141,17 @@ static std::string rsm_env_desc(const std::string & model_path, int type_k, int
+         const auto mt  = std::filesystem::last_write_time(exe, ec).time_since_epoch().count();
+         d += " exe=" + std::to_string((unsigned long long) sz) + "@" + std::to_string((long long) mt);
+     }
++#elif defined(_WIN32)
++    {
++        wchar_t buf[32768];
++        const DWORD n = GetModuleFileNameW(NULL, buf, (DWORD) (sizeof(buf) / sizeof(buf[0])));
++        if (n > 0 && n < sizeof(buf) / sizeof(buf[0])) {
++            const std::filesystem::path exe(std::wstring(buf, n));
++            const auto sz = std::filesystem::file_size(exe, ec);
++            const auto mt = std::filesystem::last_write_time(exe, ec).time_since_epoch().count();
++            d += " exe=" + std::to_string((unsigned long long) sz) + "@" + std::to_string((long long) mt);
++        }
++    }
+ #endif
+     d += " ctk=" + std::to_string(type_k) + " ctv=" + std::to_string(type_v) + " fa=" + std::to_string(fa) + " dft=" + std::to_string(has_dft ? 1 : 0);
+     std::vector<std::string> env;
+@@ -151,6 +162,16 @@ static std::string rsm_env_desc(const std::string & model_path, int type_k, int
+             env.push_back(kv);
+         }
+     }
++#else
++    if (char * block = GetEnvironmentStringsA()) {
++        for (const char * e = block; *e; e += strlen(e) + 1) {
++            const std::string kv = e;
++            if ((kv.rfind("GGML_", 0) == 0 || kv.rfind("LLAMA_", 0) == 0 || kv.rfind("X1_", 0) == 0) && kv.rfind("LLAMA_RESUME", 0) != 0) {
++                env.push_back(kv);
++            }
++        }
++        FreeEnvironmentStringsA(block);
++    }
+ #endif
+     std::sort(env.begin(), env.end());
+     for (const auto & kv : env) { d += " " + kv; }
